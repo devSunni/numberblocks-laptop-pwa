@@ -7,6 +7,13 @@
   let lang = 'ko'; // 'ko' | 'en'
   let musicTimer = null;
 
+  // Rhythm Chant Synthesizer & Groove Sequencer state
+  let chantBus = null;
+  let noiseBuffer = null;
+  let chantBeatTimer = null;
+  let chantStepTimer = null;
+  let chantPlaying = false;
+
   // Dual-tier TTS state (following junjigames-pwa-builder Chromium race/pause/GC fixes)
   let cachedVoices = { ko: null, en: null };
   let activeUtterance = null;
@@ -134,11 +141,245 @@
     osc.stop(now + 0.62);
   }
 
+  function stopChant() {
+    chantPlaying = false;
+    if (chantBeatTimer) {
+      clearInterval(chantBeatTimer);
+      chantBeatTimer = null;
+    }
+    if (chantStepTimer) {
+      clearTimeout(chantStepTimer);
+      chantStepTimer = null;
+    }
+    if (chantBus && audioCtx) {
+      try {
+        const oldBus = chantBus;
+        chantBus = null;
+        oldBus.gain.cancelScheduledValues(audioCtx.currentTime);
+        oldBus.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.015);
+        setTimeout(() => {
+          try { oldBus.disconnect(); } catch (_) {}
+        }, 60);
+      } catch (_) {
+        chantBus = null;
+      }
+    }
+  }
+
+  function ensureChantBus() {
+    const ctx = ensureAudioContext();
+    if (!ctx) return null;
+    if (!chantBus) {
+      chantBus = ctx.createGain();
+      chantBus.gain.setValueAtTime(0.82, ctx.currentTime);
+      chantBus.connect(ctx.destination);
+    }
+    return chantBus;
+  }
+
+  function getNoiseBuffer(ctx) {
+    if (noiseBuffer && noiseBuffer.sampleRate === ctx.sampleRate) return noiseBuffer;
+    const len = Math.floor(ctx.sampleRate * 0.22);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    noiseBuffer = buf;
+    return buf;
+  }
+
+  function playDrumKick(vol) {
+    if (muted) return;
+    const ctx = ensureAudioContext();
+    const bus = ensureChantBus();
+    if (!ctx || !bus) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(148, now);
+    osc.frequency.exponentialRampToValueAtTime(44, now + 0.13);
+    g.gain.setValueAtTime(vol || 0.34, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+    osc.connect(g);
+    g.connect(bus);
+    osc.start(now);
+    osc.stop(now + 0.18);
+  }
+
+  function playDrumClap(vol) {
+    if (muted) return;
+    const ctx = ensureAudioContext();
+    const bus = ensureChantBus();
+    if (!ctx || !bus) return;
+    const now = ctx.currentTime;
+    // Filtered noise clap
+    const src = ctx.createBufferSource();
+    src.buffer = getNoiseBuffer(ctx);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1350, now);
+    filter.Q.setValueAtTime(1.1, now);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(vol || 0.18, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(bus);
+    src.start(now);
+    src.stop(now + 0.13);
+    // Warm snare body pop
+    const body = ctx.createOscillator();
+    const bg = ctx.createGain();
+    body.type = 'triangle';
+    body.frequency.setValueAtTime(210, now);
+    body.frequency.exponentialRampToValueAtTime(120, now + 0.06);
+    bg.gain.setValueAtTime((vol || 0.18) * 0.55, now);
+    bg.gain.exponentialRampToValueAtTime(0.0001, now + 0.07);
+    body.connect(bg);
+    bg.connect(bus);
+    body.start(now);
+    body.stop(now + 0.08);
+  }
+
+  function playDrumHiHat(vol) {
+    if (muted) return;
+    const ctx = ensureAudioContext();
+    const bus = ensureChantBus();
+    if (!ctx || !bus) return;
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = getNoiseBuffer(ctx);
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.setValueAtTime(6800, now);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(vol || 0.055, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.04);
+    src.connect(hp);
+    hp.connect(g);
+    g.connect(bus);
+    src.start(now);
+    src.stop(now + 0.05);
+  }
+
+  function playChantBass(freq, durationSec, vol) {
+    if (muted || !freq) return;
+    const ctx = ensureAudioContext();
+    const bus = ensureChantBus();
+    if (!ctx || !bus) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, now);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(vol || 0.15, now + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + (durationSec || 0.22));
+    osc.connect(g);
+    g.connect(bus);
+    osc.start(now);
+    osc.stop(now + (durationSec || 0.22) + 0.02);
+  }
+
+  function playChantMelody(freq, durationSec, vol) {
+    if (muted || !freq) return;
+    const ctx = ensureAudioContext();
+    const bus = ensureChantBus();
+    if (!ctx || !bus) return;
+    const now = ctx.currentTime;
+    const dur = durationSec || 0.18;
+    const osc = ctx.createOscillator();
+    const chime = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, now);
+    chime.type = 'sine';
+    chime.frequency.setValueAtTime(freq * 2, now);
+    const cg = ctx.createGain();
+    cg.gain.setValueAtTime(0.28, now);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(vol || 0.11, now + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    osc.connect(g);
+    chime.connect(cg);
+    cg.connect(g);
+    g.connect(bus);
+    osc.start(now);
+    chime.start(now);
+    osc.stop(now + dur + 0.02);
+    chime.stop(now + dur + 0.02);
+  }
+
+  /**
+   * Starts a kid-friendly rhythmic Web Audio beat groove (Kick + Clap + Hi-Hat + Bass + Toy Melody)
+   * synchronized with step-by-step bilingual chant lyrics & visual dance callbacks.
+   */
+  function startChantGroove(opts) {
+    stopMusic();
+    stopChant();
+    const o = opts || {};
+    const bpm = Math.max(88, Math.min(150, Number(o.bpm) || 116));
+    const eighthMs = Math.round((60000 / bpm) / 2); // 8th-note grid (~250ms at 120bpm)
+    const bassSeq = Array.isArray(o.bass) && o.bass.length ? o.bass : [130.81, 164.81, 196.00, 146.83];
+    const melodySeq = Array.isArray(o.melody) && o.melody.length ? o.melody : [261.63, 329.63, 392.00, 523.25];
+    const style = o.style || 'march';
+    const onBeat = o.onBeat;
+
+    chantPlaying = true;
+    ensureChantBus();
+    let eighth = 0;
+
+    const tick = () => {
+      if (!chantPlaying) return;
+      const pos = eighth % 8; // 8 eighth-notes per bar (4 beats)
+      // Drum pattern tailored by groove style
+      if (pos === 0 || pos === 4 || (style === 'dance' && pos === 6) || (style === 'rock' && pos === 3)) {
+        playDrumKick(0.32);
+      }
+      if (pos === 2 || pos === 6) {
+        playDrumClap(0.16);
+      }
+      playDrumHiHat(pos % 2 === 0 ? 0.055 : 0.032);
+
+      // Bass on strong beats
+      if (pos === 0 || pos === 4 || (pos === 6 && style !== 'bounce')) {
+        const bIdx = Math.floor(eighth / 4) % bassSeq.length;
+        playChantBass(bassSeq[bIdx], (eighthMs / 1000) * 1.4, 0.14);
+      }
+
+      // Cheerful melody riff (kept balanced below vocal TTS so voice stays crystal-clear!)
+      const mFreq = melodySeq[pos % melodySeq.length];
+      if (mFreq > 0 && (pos === 0 || pos === 2 || pos === 4 || pos === 5 || pos === 7)) {
+        playChantMelody(mFreq, (eighthMs / 1000) * 0.85, 0.085);
+      }
+
+      if (typeof onBeat === 'function') {
+        onBeat(eighth, pos);
+      }
+      eighth++;
+    };
+
+    tick();
+    chantBeatTimer = setInterval(tick, eighthMs);
+    return {
+      bpm,
+      eighthMs,
+      barMs: eighthMs * 8
+    };
+  }
+
+  function isChantPlaying() {
+    return chantPlaying;
+  }
+
   function stopMusic() {
     if (musicTimer) {
       clearInterval(musicTimer);
       musicTimer = null;
     }
+    stopChant();
   }
 
   function playSong(songIndex, onBeat) {
@@ -411,6 +652,7 @@
     muted = !!val;
     if (muted) {
       stopMusic();
+      stopChant();
       cancelSpeech();
     }
   }
@@ -444,6 +686,14 @@
     playRocketLaunch,
     playSong,
     stopMusic,
+    startChantGroove,
+    stopChant,
+    isChantPlaying,
+    playDrumKick,
+    playDrumClap,
+    playDrumHiHat,
+    playChantBass,
+    playChantMelody,
     speak,
     cancelSpeech,
     normalizeSpeakText,

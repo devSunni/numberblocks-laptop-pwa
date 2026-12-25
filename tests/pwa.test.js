@@ -50,7 +50,7 @@ test('index.html has exactly one static manifest link, apple-touch-icon PNG, and
 test('sw.js parses cleanly and all precached CORE_ASSETS exist on disk', () => {
   const swSource = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   assert.doesNotThrow(() => new Function(swSource));
-  assert.match(swSource, /const\s+CACHE_NAME\s*=\s*['"]numberblocks-laptop-v\d+['"]/);
+  assert.match(swSource, /const\s+CACHE_NAME\s*=\s*['"]numberblocks-laptop-v3['"]/);
   assert.match(swSource, /self\.skipWaiting\(\)/);
   assert.match(swSource, /self\.clients\.claim\(\)/);
 
@@ -67,7 +67,7 @@ test('sw.js parses cleanly and all precached CORE_ASSETS exist on disk', () => {
 });
 
 test('All JS files parse cleanly with valid syntax', () => {
-  const jsFiles = ['js/characters.js', 'js/led-matrix.js', 'js/audio.js', 'js/games.js', 'js/app.js'];
+  const jsFiles = ['js/characters.js', 'js/led-matrix.js', 'js/audio.js', 'js/chants.js', 'js/games.js', 'js/app.js'];
   for (const rel of jsFiles) {
     const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
     assert.doesNotThrow(() => new Function(src), `Syntax error in ${rel}`);

@@ -205,6 +205,26 @@
     return grid;
   }
 
+  function buildChantBeatGrid(num, beatPos) {
+    const grid = buildNumberGrid(num);
+    const p = Math.abs(Math.round(beatPos || 0));
+    const sideHeight = (p % 2 === 0) ? 5 : 3;
+    const innerHeight = (p % 4 === 0) ? 4 : 2;
+    const barColors = ['#FACC15', '#FB923C', '#F472B6', '#38BDF8', '#4ADE80'];
+    const nStr = String(Math.max(0, Math.min(99, Math.round(num || 0))));
+    const sideCols = nStr.length === 1 ? [0, 1, 8, 9] : [0, 9];
+    for (const c of sideCols) {
+      const h = (c === 0 || c === 9) ? sideHeight : innerHeight;
+      for (let i = 0; i < h; i++) {
+        const r = ROWS - 1 - i;
+        if (!grid[r][c]) {
+          grid[r][c] = barColors[(r + p + c) % barColors.length];
+        }
+      }
+    }
+    return grid;
+  }
+
   function buildBlueGlowGrid() {
     const grid = createEmptyGrid();
     for (let r = 0; r < ROWS; r++) {
@@ -246,6 +266,7 @@
     buildNumberGrid,
     buildEquationGrid,
     buildEqualizerGrid,
+    buildChantBeatGrid,
     buildStaircaseGrid,
     buildResultFeedbackGrid,
     buildBlueGlowGrid,

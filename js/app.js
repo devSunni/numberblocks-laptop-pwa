@@ -5,6 +5,7 @@
   const C = window.NBCharacters;
   const LED = window.NBLedMatrix;
   const A = window.NBAudio;
+  const CH = window.NBChants;
   const G = window.NBGames;
 
   const progress = G.loadProgress();
@@ -38,9 +39,15 @@
     pianoSeq: [],
     pianoStep: 0,
     pianoPlayingSeq: false,
-    // Music & Talk
+    // Music, Chant & Talk
     songIndex: 0,
     talkNum: 1,
+    chantType: 'numbers', // numbers | countdown | character | times
+    chantTrack: null,
+    chantStepIdx: 0,
+    chantPlaying: false,
+    chantBeatPos: 0,
+    chantStepTimer: null,
     // Game Menu selector
     gameMenuIdx: 0,
     // Counting / demo / next-quiz timers
@@ -90,8 +97,13 @@
     cardsTrayHeading: $('cardsTrayHeading'),
     miniTrayHeading: $('miniTrayHeading'),
     voicePitchBtn: $('voicePitchBtn'),
+    chantControlPanel: $('chantControlPanel'),
+    chantTypeButtons: $('chantTypeButtons'),
+    chantPlayToggleBtn: $('chantPlayToggleBtn'),
     timesDanPanel: $('timesDanPanel'),
     danButtons: $('danButtons'),
+    keyMusic: $('keyMusic'),
+    keyMusicSub: $('keyMusicSub'),
     keyRec: $('keyRec'),
     keyPlay: $('keyPlay'),
     keyBigTum: $('keyBigTum'),
@@ -179,7 +191,14 @@
       clearTimeout(state.nextQuizTimer);
       state.nextQuizTimer = null;
     }
+    if (state.chantStepTimer) {
+      clearTimeout(state.chantStepTimer);
+      state.chantStepTimer = null;
+    }
+    state.chantPlaying = false;
+    el.keyMusic?.classList.remove('playing-chant');
     A.stopMusic();
+    A.cancelSpeech();
   }
 
   function setLedGrid(grid) {
@@ -222,6 +241,22 @@
       box.innerHTML = C.renderCharacterSVG(n, { mood: 'happy', showNumberling: false });
     });
 
+    // Build 4 Chant Mode pills for Chant Control Panel
+    el.chantTypeButtons.innerHTML = '';
+    CH.CHANT_TYPES.forEach((ct) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'quick-pill' + (ct.id === state.chantType ? ' active' : '');
+      b.dataset.chantType = ct.id;
+      b.textContent = `${ct.icon} ${t(ct.labelKo, ct.labelEn)}`;
+      b.addEventListener('click', () => {
+        if (ct.id === 'times') startChant('times', { dan: state.timesDan });
+        else if (ct.id === 'character') startChant('character', { charNum: state.currentNum });
+        else startChant(ct.id);
+      });
+      el.chantTypeButtons.appendChild(b);
+    });
+
     // Build 1~9단 quick selector pills for Times Tables
     el.danButtons.innerHTML = '';
     for (let d = 1; d <= 9; d++) {
@@ -235,15 +270,19 @@
         state.timesStep = 1;
         state.timesSequential = true;
         updateDanButtons();
-        startTimesCard(d, true);
+        if (state.mode === 'chant' && state.chantType === 'times') {
+          startChant('times', { dan: d });
+        } else {
+          startTimesCard(d, true);
+        }
       });
       el.danButtons.appendChild(b);
     }
     const chantBtn = document.createElement('button');
     chantBtn.type = 'button';
-    chantBtn.className = 'quick-pill';
+    chantBtn.className = 'quick-pill quick-pill-chant';
     chantBtn.id = 'rhythmChantBtn';
-    chantBtn.textContent = '🎵 리듬 낭독';
+    chantBtn.textContent = '🎵 구구단 챈트';
     chantBtn.addEventListener('click', () => playTimesRhythmChant(state.timesDan));
     el.danButtons.appendChild(chantBtn);
   }
@@ -252,6 +291,20 @@
     el.danButtons.querySelectorAll('[data-dan]').forEach((b) => {
       b.classList.toggle('active', Number(b.dataset.dan) === state.timesDan);
     });
+  }
+
+  function updateChantControlsUI() {
+    el.chantTypeButtons.querySelectorAll('[data-chant-type]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.chantType === state.chantType);
+    });
+    const quickChant = document.querySelector('[data-quick="chant"]');
+    if (quickChant) quickChant.classList.toggle('active', state.mode === 'chant');
+    if (el.chantPlayToggleBtn) {
+      el.chantPlayToggleBtn.textContent = state.chantPlaying
+        ? t('⏹ 멈춤', '⏹ Stop')
+        : t('▶ 다시 듣기', '▶ Replay');
+    }
+    el.keyMusic?.classList.toggle('playing-chant', state.mode === 'chant' && state.chantPlaying);
   }
 
   function updateCardVisuals() {
@@ -270,7 +323,9 @@
     } else {
       el.slotLabel.textContent = t('카드 슬롯', 'Card Slot');
     }
-    el.timesDanPanel.style.display = state.mode === 'mul' ? 'flex' : 'none';
+    el.chantControlPanel.style.display = state.mode === 'chant' ? 'flex' : 'none';
+    el.timesDanPanel.style.display = (state.mode === 'mul' || (state.mode === 'chant' && state.chantType === 'times')) ? 'flex' : 'none';
+    updateChantControlsUI();
   }
 
   function updateViewToggleLabel() {
@@ -320,6 +375,18 @@
       el.stageCaption.textContent = state.pianoFollow
         ? t('반짝이는 순서대로 숫자 건반을 따라 눌러봐!', 'Watch the glowing numbers and play them back!')
         : t('숫자 키 1~9, 0을 눌러 신나게 연주해봐!', 'Tap keys 1–9 and 0 to play music!');
+    } else if (state.mode === 'chant' && state.chantTrack) {
+      if (state.chantPlaying) {
+        const resumeStep = Math.min(state.chantStepIdx, state.chantTrack.steps.length - 1);
+        startChant(state.chantType, {
+          dan: state.timesDan,
+          charNum: state.chantTrack.charNum,
+          startStep: resumeStep,
+          silentSwitch: true
+        });
+      } else {
+        renderChantStep(state.chantTrack, Math.min(state.chantStepIdx, state.chantTrack.steps.length - 1), false);
+      }
     } else if (state.mode === 'gamemenu') {
       renderGameMenu();
     }
@@ -363,6 +430,7 @@
     });
 
     const quickMap = {
+      chant: ['🎤 리듬 챈트', '🎤 Rhythm Chant'],
       ten: ['🚀 10 만나기', '🚀 Meet 10'],
       merge: ['🧩 블록 합체', '🧩 Make Sum'],
       blockzee: ['🐊 크기 비교', '🐊 Compare'],
@@ -373,6 +441,13 @@
     document.querySelectorAll('[data-quick]').forEach((btn) => {
       const pair = quickMap[btn.dataset.quick];
       if (pair) btn.textContent = t(pair[0], pair[1]);
+    });
+
+    if (el.keyMusicSub) el.keyMusicSub.textContent = t('챈트', 'Chant');
+    if (el.keyMusic) el.keyMusic.setAttribute('aria-label', t('노래 및 챈트 모드', 'Music and Chant Mode'));
+    CH.CHANT_TYPES.forEach((ct) => {
+      const btn = el.chantTypeButtons.querySelector(`[data-chant-type="${ct.id}"]`);
+      if (btn) btn.textContent = `${ct.icon} ${t(ct.labelKo, ct.labelEn)}`;
     });
 
     const diffMap = {
@@ -390,7 +465,7 @@
       btn.textContent = t(`${d}단`, `×${d}`);
     });
     const chantBtn = $('rhythmChantBtn');
-    if (chantBtn) chantBtn.textContent = t('🎵 리듬 낭독', '🎵 Rhythm Chant');
+    if (chantBtn) chantBtn.textContent = t('🎵 구구단 챈트', '🎵 Times Chant');
 
     updateCardVisuals();
     refreshActiveScreenLanguage();
@@ -651,33 +726,9 @@
   }
 
   function playTimesRhythmChant(dan) {
-    clearTimers();
-    state.mode = 'mul';
-    state.activeCard = 'mul';
-    updateCardVisuals();
-    let step = 1;
-    const chantOnce = () => {
-      const ans = dan * step;
-      state.quiz = { kind: 'mul', a: dan, b: step, op: '×', answer: ans };
-      setLedGrid(LED.buildEquationGrid(dan, '×', step));
-      el.stageCenter.innerHTML =
-        `<div class="stage-expr-row">` +
-        `<div class="stage-char-slot">${C.renderArrayBlockSVG(dan, step)}</div>` +
-        `<span class="stage-op-symbol">=</span>` +
-        `<span class="stage-answer-box">${ans}</span>` +
-        `</div>`;
-      el.stageCaption.textContent = `🎵 ${dan} × ${step} = ${ans}`;
-      A.playPianoNote(step);
-      const stepKo = `${KO_SINO[step] || step}${hasKoBatchim(step) ? '은' : '는'}`;
-      A.speak(t(`${KO_SINO[dan] || dan} ${stepKo} ${ans}`, `${dan} times ${step} is ${ans}`));
-      step++;
-      if (step > 9) {
-        clearInterval(state.countTimer);
-        state.countTimer = null;
-      }
-    };
-    chantOnce();
-    state.countTimer = setInterval(chantOnce, 1700);
+    state.timesDan = Math.max(1, Math.min(9, Number(dan) || state.timesDan || 2));
+    updateDanButtons();
+    startChant('times', { dan: state.timesDan });
   }
 
   // ---- BIG TUM NUMBER QUIZ (rev1 & rev2: 3 consecutive numbers, 1 hidden!) ----
@@ -922,24 +973,235 @@
     setTimeout(() => btn.classList.remove('highlight-key'), 360);
   }
 
-  // ---- MUSIC MODE (* 🎵 Key — 11 Songs 0~10 from rev1!) ----
-  function triggerMusicMode() {
+  // ---- RHYTHM CHANT & MUSIC ENGINE (1~10 Numbers / 10→1 Rocket / 0~10 Characters / 1~9단 Times) ----
+  function renderChantStep(track, stepIdx, isPlaying) {
+    if (!track || !track.steps || !track.steps.length) return;
+    const idx = Math.max(0, Math.min(stepIdx, track.steps.length - 1));
+    const step = track.steps[idx];
+    const lyric = t(step.ko, step.en);
+
+    el.modeBadge.textContent = `🎤 ${t(track.titleKo, track.titleEn)} (${idx + 1}/${track.steps.length})`;
+    applyViewportFocus('split-focus');
+
+    let visualHtml = '';
+    if (track.type === 'times') {
+      visualHtml =
+        `<div class="chant-char-dance${isPlaying ? ' dancing' : ''}" id="chantDanceEl">` +
+        `${C.renderArrayBlockSVG(step.dan, step.step)}` +
+        `</div>` +
+        `<span class="stage-answer-box" style="min-width:44px;height:44px;font-size:22px;">${step.answer}</span>`;
+    } else {
+      const anim = step.isBlastOff ? 'rocket' : (isPlaying ? '' : 'pop');
+      visualHtml =
+        `<div class="chant-char-dance${isPlaying ? ' dancing' : ''}" id="chantDanceEl">` +
+        `${C.renderCharacterSVG(step.num, { mood: isPlaying ? 'excited' : 'happy', anim })}` +
+        `</div>`;
+    }
+
+    const dotsHtml = [0, 1, 2, 3]
+      .map((d) => `<span class="beat-dot" data-beat-dot="${d}"></span>`)
+      .join('');
+
+    const toggleLabel = isPlaying ? t('⏹ 멈춤', '⏹ Stop') : t('▶ 다시 듣기', '▶ Replay');
+    const nextLabel = track.type === 'character'
+      ? t('다음 노래 ▶', 'Next Song ▶')
+      : (track.type === 'times' ? t('다음 단 ▶', 'Next × ▶') : t('다음 챈트 ▶', 'Next Chant ▶'));
+
+    el.stageCenter.innerHTML =
+      `<div class="chant-stage-wrap">` +
+      `<div class="chant-visual-col">${visualHtml}</div>` +
+      `<div class="chant-info-col">` +
+      `<div class="chant-lyric-card">${lyric}</div>` +
+      `<div class="chant-beat-bar">` +
+      `<div class="beat-dots" aria-hidden="true">${dotsHtml}</div>` +
+      `<button type="button" id="stageChantToggleBtn" class="chant-stage-btn">${toggleLabel}</button>` +
+      `<button type="button" id="stageChantNextBtn" class="chant-stage-btn">${nextLabel}</button>` +
+      `</div>` +
+      `</div>` +
+      `</div>`;
+
+    $('stageChantToggleBtn')?.addEventListener('click', () => {
+      if (state.chantPlaying) stopActiveChant(true);
+      else replayCurrentChant();
+    });
+    $('stageChantNextBtn')?.addEventListener('click', () => cycleChantNext(1));
+
+    if (track.type === 'times') {
+      el.stageCaption.textContent = `🎵 ${step.display} — ${t('숫자 1~9로 단 선택 · Start로 멈춤', 'Press 1–9 for table · Start to stop')}`;
+    } else if (track.type === 'character') {
+      el.stageCaption.textContent = `🎵 ${t(track.titleKo, track.titleEn)} — ${t('숫자 0~9·🎵로 캐릭터 챈트 전환!', 'Press 0–9 or 🎵 for more songs!')}`;
+    } else {
+      el.stageCaption.textContent = `🎵 ${lyric}`;
+    }
+  }
+
+  function updateChantBeatVisuals(eighth, pos) {
+    const track = state.chantTrack;
+    if (!track || state.mode !== 'chant') return;
+    const step = track.steps[state.chantStepIdx] || track.steps[0];
+    if (!step) return;
+
+    // Update 10x5 LED Matrix with rhythmic beat equalizer + number/equation!
+    if (track.type === 'times') {
+      if (pos === 0 || pos === 1 || pos === 4 || pos === 5) {
+        setLedGrid(LED.buildEquationGrid(step.dan, '×', step.step));
+      } else {
+        const heights = Array.from({ length: 10 }, (_, idx) => ((eighth + idx * 2) % 4) + 1);
+        setLedGrid(LED.buildEqualizerGrid(heights, '×'));
+      }
+    } else if (step.isBlastOff) {
+      setLedGrid(LED.buildRainbowBootGrid(eighth));
+    } else {
+      setLedGrid(LED.buildChantBeatGrid(step.num, pos));
+    }
+
+    // Pulse the 4 beat indicator dots
+    const quarterBeat = Math.floor(pos / 2) % 4;
+    document.querySelectorAll('[data-beat-dot]').forEach((dot) => {
+      dot.classList.toggle('lit', Number(dot.dataset.beatDot) === quarterBeat);
+    });
+
+    // Subtle extra bounce accent on strong beats
+    const danceEl = $('chantDanceEl');
+    if (danceEl) {
+      danceEl.classList.toggle('beat-hit', pos === 0 || pos === 4);
+    }
+  }
+
+  function startChant(type, opts) {
+    const o = opts || {};
     clearTimers();
-    state.mode = 'music';
-    state.activeCard = null;
+
+    const kind = type || state.chantType || 'numbers';
+    let track;
+    if (kind === 'countdown') {
+      track = CH.getCountdownChantTrack();
+    } else if (kind === 'character') {
+      const charNum = typeof o.charNum === 'number' ? o.charNum : state.currentNum;
+      state.currentNum = Math.max(0, Math.min(10, charNum));
+      track = CH.getCharacterChantTrack(state.currentNum);
+    } else if (kind === 'times') {
+      const dan = Math.max(1, Math.min(9, Number(o.dan) || state.timesDan || 2));
+      state.timesDan = dan;
+      updateDanButtons();
+      track = CH.getTimesChantTrack(dan);
+    } else {
+      track = CH.getNumberChantTrack();
+    }
+
+    state.mode = 'chant';
+    state.chantType = track.type;
+    state.chantTrack = track;
+    state.chantStepIdx = Math.max(0, Math.min(Number(o.startStep) || 0, track.steps.length - 1));
+    state.chantPlaying = true;
+    state.activeCard = track.type === 'times' ? 'mul' : null;
     updateCardVisuals();
 
-    const song = A.playSong(state.songIndex, (beat, s) => {
-      const heights = Array.from({ length: 10 }, (_, idx) => ((beat + idx * 2) % 4) + 1);
-      setLedGrid(LED.buildEqualizerGrid(heights));
+    const groove = A.startChantGroove({
+      bpm: track.bpm,
+      bass: track.bass,
+      melody: track.melody,
+      style: track.style || (track.type === 'times' ? 'rock' : 'march'),
+      onBeat: (eighth, pos) => {
+        state.chantBeatPos = pos;
+        updateChantBeatVisuals(eighth, pos);
+      }
     });
-    const meta = C.CHARACTER_DATA[song.n];
-    el.modeBadge.textContent = t(`🎵 뮤직 모드 (${song.n + 1}/11)`, `🎵 Music Mode (${song.n + 1}/11)`);
-    applyViewportFocus('split-focus');
-    el.stageCenter.innerHTML =
-      `<div class="stage-char-slot">${C.renderCharacterSVG(song.n, { mood: 'excited', anim: 'bounce' })}</div>`;
-    el.stageCaption.textContent = `🎵 ${t(meta.songTitleKo, meta.songTitleEn)} — ${t('다시 누르면 다음 노래!', 'Press 🎵 for next song!')}`;
+
+    // Sync each chant step cleanly to 1 full bar (min 2050ms so bilingual TTS finishes crisply!)
+    const stepDurationMs = Math.max(
+      track.type === 'times' ? 2050 : (track.type === 'character' ? 2450 : 2150),
+      groove.barMs
+    );
+
+    const runStep = (idx) => {
+      if (!state.chantPlaying || state.mode !== 'chant' || state.chantTrack !== track) return;
+      if (idx >= track.steps.length) {
+        // Chant completed! Celebrate and cleanly stop groove!
+        clearTimers();
+        addStars(1);
+        A.playSuccess();
+        setLedGrid(LED.buildResultFeedbackGrid(true));
+        renderChantStep(track, track.steps.length - 1, false);
+        el.stageCaption.textContent = t(
+          `🎉 ${track.titleKo} 완성! +1별! 다시 들으려면 ▶ 버튼!`,
+          `🎉 ${track.titleEn} complete! +1 Star! Tap ▶ to replay!`
+        );
+        updateChantControlsUI();
+        return;
+      }
+
+      state.chantStepIdx = idx;
+      const step = track.steps[idx];
+      renderChantStep(track, idx, true);
+      updateChantBeatVisuals(idx * 8, 0);
+
+      if (step.isBlastOff || (track.type === 'numbers' && step.isFinale)) {
+        A.playRocketLaunch();
+      }
+      A.speak(t(step.ko, step.en), {
+        rate: track.type === 'times' ? 1.02 : 0.98,
+        pitch: 1.15,
+        userTriggered: idx === (Number(o.startStep) || 0) && !o.silentSwitch,
+        onToast: showToast
+      });
+
+      state.chantStepTimer = setTimeout(() => runStep(idx + 1), stepDurationMs);
+    };
+
+    runStep(state.chantStepIdx);
+  }
+
+  function stopActiveChant(showMsg) {
+    clearTimers();
+    if (state.mode === 'chant' && state.chantTrack) {
+      renderChantStep(state.chantTrack, state.chantStepIdx, false);
+      if (showMsg) {
+        el.stageCaption.textContent = t(
+          '⏹ 챈트를 멈췄어요! ▶ 다시 듣기 또는 다른 챈트를 골라봐!',
+          '⏹ Chant stopped! Tap ▶ Replay or pick another chant!'
+        );
+      }
+    }
+    updateChantControlsUI();
+  }
+
+  function replayCurrentChant() {
+    if (!state.chantTrack) {
+      startChant('numbers');
+      return;
+    }
+    startChant(state.chantType, {
+      dan: state.timesDan,
+      charNum: state.chantTrack.charNum
+    });
+  }
+
+  function cycleChantNext(delta) {
+    const dir = delta >= 0 ? 1 : -1;
+    if (state.chantType === 'character') {
+      const nextChar = (state.currentNum + dir + 11) % 11;
+      startChant('character', { charNum: nextChar });
+      return;
+    }
+    if (state.chantType === 'times') {
+      const nextDan = ((state.timesDan - 1 + dir + 9) % 9) + 1;
+      startChant('times', { dan: nextDan });
+      return;
+    }
+    const order = CH.CHANT_TYPES.map((c) => c.id);
+    const nextIdx = (order.indexOf(state.chantType) + dir + order.length) % order.length;
+    const nextType = order[nextIdx];
+    if (nextType === 'times') startChant('times', { dan: state.timesDan });
+    else if (nextType === 'character') startChant('character', { charNum: state.currentNum });
+    else startChant(nextType);
+  }
+
+  // ---- MUSIC / CHANT MODE (* 🎵 Key — 11 Character Chant Songs 0~10 from real product!) ----
+  function triggerMusicMode() {
+    const charNum = state.songIndex;
     state.songIndex = (state.songIndex + 1) % 11;
+    startChant('character', { charNum });
   }
 
   // ---- TALK MODE (# Talk Key — 0~10 Character Dialogues from rev1!) ----
@@ -1232,6 +1494,14 @@
     // Start / Cancel key
     if (key === 'start') {
       A.playKeyClick(1);
+      if (state.mode === 'chant') {
+        if (state.chantPlaying) {
+          stopActiveChant(true);
+        } else {
+          enterHome(false);
+        }
+        return;
+      }
       if (state.mode === 'tetris') {
         if (state.tetris && state.tetris.gameOver) startTetrisCard();
         else if (state.tetris) {
@@ -1278,6 +1548,11 @@
         const delta = (key === 'right' || key === 'down') ? 1 : -1;
         state.gameMenuIdx = (state.gameMenuIdx + delta + GAME_MENU_ITEMS.length) % GAME_MENU_ITEMS.length;
         renderGameMenu();
+        return;
+      }
+      if (state.mode === 'chant') {
+        const delta = (key === 'right' || key === 'up') ? 1 : -1;
+        cycleChantNext(delta);
         return;
       }
       if (state.mode === 'home') {
@@ -1370,6 +1645,15 @@
 
       if (state.mode === 'talk') {
         triggerTalkMode(digit);
+        return;
+      }
+
+      if (state.mode === 'chant') {
+        if (state.chantType === 'times' && digit >= 1) {
+          startChant('times', { dan: digit });
+        } else {
+          startChant('character', { charNum: digit });
+        }
         return;
       }
 
@@ -1486,13 +1770,20 @@
     document.querySelectorAll('[data-quick]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const q = btn.dataset.quick;
-        if (q === 'ten') { state.mode = 'home'; state.activeCard = null; updateCardVisuals(); showNumberCharacter(10, true); }
+        if (q === 'chant') startChant('numbers');
+        else if (q === 'ten') { state.mode = 'home'; state.activeCard = null; updateCardVisuals(); showNumberCharacter(10, true); }
         else if (q === 'merge') startMergeGame();
         else if (q === 'blockzee') startBlockzeeMode('sign');
         else if (q === 'silhouette') startSilhouetteGame();
         else if (q === 'piano') startPianoMode(false);
         else if (q === 'bigtum') startBigTumQuiz();
       });
+    });
+
+    // Chant Play / Stop toggle button
+    el.chantPlayToggleBtn?.addEventListener('click', () => {
+      if (state.chantPlaying) stopActiveChant(true);
+      else replayCurrentChant();
     });
 
     // Difficulty buttons
@@ -1531,7 +1822,9 @@
         persist();
         updateLanguageUI();
         A.playKeyClick(4);
-        A.speak(progress.lang === 'en' ? 'English mode!' : '한국어 모드!', { userTriggered: true, onToast: showToast });
+        if (!(state.mode === 'chant' && state.chantPlaying)) {
+          A.speak(progress.lang === 'en' ? 'English mode!' : '한국어 모드!', { userTriggered: true, onToast: showToast });
+        }
       });
     });
 
@@ -1539,6 +1832,9 @@
     el.muteBtn.addEventListener('click', () => {
       progress.muted = !progress.muted;
       A.setMuted(progress.muted);
+      if (progress.muted && state.mode === 'chant' && state.chantPlaying) {
+        stopActiveChant(false);
+      }
       persist();
       updateLanguageUI();
       if (!progress.muted) A.playKeyClick(3);

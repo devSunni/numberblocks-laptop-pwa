@@ -5,6 +5,7 @@ const C = require('../js/characters.js');
 const LED = require('../js/led-matrix.js');
 const G = require('../js/games.js');
 const A = require('../js/audio.js');
+const CH = require('../js/chants.js');
 
 test('Characters 0..10 metadata and official SVG rendering are complete', () => {
   for (let n = 0; n <= 10; n++) {
@@ -132,4 +133,71 @@ test('Progress persistence saves & reloads stars, stickers, and preferences clea
   assert.equal(loaded.lang, 'en');
   assert.equal(loaded.voiceMode, 'chipmunk');
   assert.equal(loaded.lidStickers.length, p.lidStickers.length);
+});
+
+test('Chant catalog provides bilingual 1~10, 10->1 countdown, 11 character songs (0..10), and 1~9단 times chants', () => {
+  assert.equal(CH.CHANT_TYPES.length, 4);
+  assert.equal(CH.CHARACTER_CHANTS.length, 11);
+
+  // 1..10 number chant
+  const numTrack = CH.getNumberChantTrack();
+  assert.equal(numTrack.steps.length, 10);
+  assert.equal(numTrack.steps[0].num, 1);
+  assert.equal(numTrack.steps[9].num, 10);
+  assert.equal(numTrack.steps[9].isFinale, true);
+  for (const s of numTrack.steps) {
+    assert.ok(s.ko && s.en, `Missing bilingual lyrics for number chant step ${s.num}`);
+  }
+
+  // 10..1 rocket countdown chant
+  const cdTrack = CH.getCountdownChantTrack();
+  assert.equal(cdTrack.steps.length, 11);
+  assert.equal(cdTrack.steps[0].num, 10);
+  assert.equal(cdTrack.steps[9].num, 1);
+  assert.equal(cdTrack.steps[10].isBlastOff, true);
+
+  // 0..10 character chants (4 verses each, KO + EN)
+  for (let n = 0; n <= 10; n++) {
+    const chTrack = CH.getCharacterChantTrack(n);
+    assert.equal(chTrack.charNum, n);
+    assert.equal(chTrack.steps.length, 4);
+    assert.ok(chTrack.bpm >= 100 && chTrack.bpm <= 140);
+    assert.ok(chTrack.titleKo && chTrack.titleEn);
+    for (const v of chTrack.steps) {
+      assert.ok(v.ko && v.en);
+    }
+  }
+
+  // Korean Sino-Korean Gugudan pronunciation accuracy (batchim & 2-digit numbers)
+  assert.equal(CH.toKoSino(0), '영');
+  assert.equal(CH.toKoSino(10), '십');
+  assert.equal(CH.toKoSino(12), '십이');
+  assert.equal(CH.toKoSino(81), '팔십일');
+  assert.equal(CH.formatTimesChantKo(2, 1), '이 일은 이!');
+  assert.equal(CH.formatTimesChantKo(2, 2), '이 이는 사!');
+  assert.equal(CH.formatTimesChantKo(2, 3), '이 삼은 육!');
+  assert.equal(CH.formatTimesChantKo(2, 5), '이 오, 십!');
+  assert.equal(CH.formatTimesChantKo(7, 8), '칠 팔, 오십육!');
+  assert.equal(CH.formatTimesChantEn(7, 8), '7 times 8 is 56!');
+
+  for (let dan = 1; dan <= 9; dan++) {
+    const tTrack = CH.getTimesChantTrack(dan);
+    assert.equal(tTrack.dan, dan);
+    assert.equal(tTrack.steps.length, 9);
+    assert.equal(tTrack.steps[8].answer, dan * 9);
+  }
+
+  // LED chant beat grid renders valid 5x10 grid with side equalizer bars
+  const beatGrid = LED.buildChantBeatGrid(5, 0);
+  assert.equal(beatGrid.length, 5);
+  assert.equal(beatGrid[0].length, 10);
+  assert.ok(beatGrid[4][0], 'Left beat bar should light up on beat 0');
+  assert.ok(beatGrid[4][9], 'Right beat bar should light up on beat 0');
+
+  // Web Audio chant groove scheduler starts and stops cleanly with zero leftover state
+  const groove = A.startChantGroove({ bpm: 120, onBeat: () => {} });
+  assert.equal(groove.bpm, 120);
+  assert.equal(A.isChantPlaying(), true);
+  A.stopChant();
+  assert.equal(A.isChantPlaying(), false);
 });

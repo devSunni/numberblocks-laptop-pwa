@@ -142,9 +142,10 @@
                   <span class="talk-pill">Talk</span>
                 </button>
                 <button type="button" class="hw-key key-num" data-key="0" aria-label="숫자 0"></button>
-                <button type="button" class="hw-key key-music" data-key="music" aria-label="노래 및 리듬 모드">
+                <button type="button" id="keyMusic" class="hw-key key-music" data-key="music" aria-label="노래 및 챈트 모드">
                   <span class="key-num-tiny">*</span>
-                  <span>🎵</span>
+                  <span class="key-music-icon">🎵</span>
+                  <small id="keyMusicSub" class="key-music-sub">챈트</small>
                 </button>
               </div>
 
@@ -222,6 +223,7 @@
         <div class="tray-card">
           <h2 class="tray-title" id="miniTrayHeading">🕹️ 놀이 &amp; 학습 바로가기</h2>
           <div class="quick-pills">
+            <button type="button" class="quick-pill quick-pill-chant" data-quick="chant">🎤 리듬 챈트</button>
             <button type="button" class="quick-pill" data-quick="ten">🚀 10 만나기</button>
             <button type="button" class="quick-pill" data-quick="merge">🧩 블록 합체</button>
             <button type="button" class="quick-pill" data-quick="blockzee">🐊 크기 비교</button>
@@ -238,6 +240,10 @@
               <button type="button" class="quick-pill" data-diff="hard">도전</button>
             </div>
             <button type="button" id="voicePitchBtn" class="quick-pill" title="녹음 재생 목소리 변조">🎤 일반 목소리</button>
+          </div>
+          <div id="chantControlPanel" class="sub-panel-row chant-sub-panel" style="display:none">
+            <div class="quick-pills" id="chantTypeButtons"></div>
+            <button type="button" id="chantPlayToggleBtn" class="quick-pill chant-stop-pill">⏹ 멈춤</button>
           </div>
           <div id="timesDanPanel" class="sub-panel-row" style="display:none">
             <div class="quick-pills" id="danButtons"></div>
@@ -271,6 +277,7 @@
   <script src="./js/characters.js"></script>
   <script src="./js/led-matrix.js"></script>
   <script src="./js/audio.js"></script>
+  <script src="./js/chants.js"></script>
   <script src="./js/games.js"></script>
   <script src="./js/app.js"></script>
 </body>

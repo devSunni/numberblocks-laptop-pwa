@@ -1,5 +1,5 @@
 /* Numberblocks Smart Mini Laptop PWA — Offline-First Service Worker */
-const CACHE_NAME = 'numberblocks-laptop-v2';
+const CACHE_NAME = 'numberblocks-laptop-v3';
 
 const CORE_ASSETS = [
   './',
@@ -8,6 +8,7 @@ const CORE_ASSETS = [
   './js/characters.js',
   './js/led-matrix.js',
   './js/audio.js',
+  './js/chants.js',
   './js/games.js',
   './js/app.js',
   './manifest.json',
