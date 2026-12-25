@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>넘버블록스 스마트 미니 노트북</title>
+  <meta name="description" content="엑스오플레이 넘버블록스 스마트 미니 노트북에서 영감을 받은 어린이 숫자·연산·구구단·미니게임·음성녹음 오프라인 PWA" />
+  <meta name="theme-color" content="#ee2737" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="넘버블록스 노트북" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Jua&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Compact Hardware Utility Bar -->
+    <header class="top-bar">
+      <div class="top-brand">
+        <div id="topLogoMount" class="top-brand-logo" aria-hidden="true"></div>
+        <span id="topTitle" class="top-brand-title">스마트 미니 노트북</span>
+      </div>
+
+      <div class="top-controls">
+        <div class="stat-pill" title="모은 별점">
+          <span>⭐</span>
+          <span id="starCount">5</span>
+        </div>
+
+        <!-- Physical-style A(한국어) / B(English) Bottom Switch -->
+        <div class="lang-switch" role="group" aria-label="언어 전환 스위치">
+          <button type="button" id="langKoBtn" class="lang-btn active" data-lang="ko">A 한</button>
+          <button type="button" id="langEnBtn" class="lang-btn" data-lang="en">B EN</button>
+        </div>
+
+        <button type="button" id="stickerModalBtn" class="util-btn" aria-label="뚜껑 스티커 꾸미기">
+          <span>✨</span><span id="stickerBtnLabel">스티커</span>
+        </button>
+
+        <button type="button" id="muteBtn" class="util-btn" aria-label="소리 켜기/끄기">🔊</button>
+
+        <button type="button" id="installBtn" class="util-btn btn-install hidden" aria-label="앱 설치">📲 설치</button>
+      </div>
+    </header>
+
+    <!-- Main Desk Surface (Laptop + 4 Blue Game Cards Desk Tray) -->
+    <main class="desk-stage">
+      <!-- Authentic White-Lid & Cherry-Red XOPLAY Smart Mini Laptop -->
+      <section class="laptop-unit" aria-label="넘버블록스 스마트 미니 노트북 본체">
+        <!-- 1. Glossy White Upper Lid -->
+        <div class="laptop-lid">
+          <div class="screen-glass">
+            <!-- Printed Status Bar matching TVC -->
+            <div class="screen-status-bar" aria-hidden="true">
+              <div class="status-left">
+                <div class="signal-bars"><i></i><i></i><i></i><i></i></div>
+                <span class="cam-dot"></span>
+              </div>
+              <div class="earpiece-pill"></div>
+              <div class="status-right">
+                <div class="wifi-bat">
+                  <span>📶</span>
+                  <div class="bat-icon"><span></span><span></span><span></span></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Dual-Layer 10x5 LED Matrix + Official SVG Numberblocks Stage -->
+            <div id="screenViewport" class="screen-viewport split-focus">
+              <div id="ledMatrixLayer" class="led-matrix-layer" aria-hidden="true"></div>
+              <div class="stage-overlay">
+                <div class="stage-top-row">
+                  <span id="modeBadge" class="mode-badge">🔢 숫자 놀이</span>
+                  <div class="stage-right-badges">
+                    <span id="comboBadge" class="combo-badge" style="display:none">🔥 0</span>
+                    <button type="button" id="viewToggleBtn" class="view-toggle-btn" title="LED / 캐릭터 화면 전환">LED+캐릭터</button>
+                  </div>
+                </div>
+                <div id="stageCenter" class="stage-center"></div>
+                <div id="stageCaption" class="stage-caption">안녕! 만나서 반가워! 숫자를 눌러봐!</div>
+              </div>
+            </div>
+
+            <!-- Printed NumberBLOCKS Logo on Dark Glass Chin -->
+            <div id="screenChinLogo" class="screen-chin-logo"></div>
+          </div>
+        </div>
+
+        <!-- 2. Iconic White - Red - White Barrel Hinge -->
+        <div class="laptop-hinge" aria-hidden="true">
+          <div class="hinge-white left"><span class="hinge-pinhole"></span></div>
+          <div class="hinge-red"></div>
+          <div class="hinge-white right"><span class="hinge-pinhole"></span></div>
+        </div>
+
+        <!-- 3. Glossy Cherry-Red Lower Keyboard Deck -->
+        <div class="laptop-base">
+          <div class="keyboard-recess">
+            <div class="keyboard-zones">
+              <!-- ZONE 1: Orange Top-Left (Game, Up, Start/Cancel, Left, Down, Right) -->
+              <div class="kbd-zone zone-nav">
+                <button type="button" class="hw-key key-nav-game" data-key="game" aria-label="미니게임">🎮</button>
+                <button type="button" class="hw-key key-nav-arrow" data-key="up" aria-label="위">▲</button>
+                <button type="button" class="hw-key key-nav-start" data-key="start" aria-label="시작 또는 취소">Start<br/>Cancel</button>
+                <button type="button" class="hw-key key-nav-arrow" data-key="left" aria-label="왼쪽">◀</button>
+                <button type="button" class="hw-key key-nav-arrow" data-key="down" aria-label="아래">▼</button>
+                <button type="button" class="hw-key key-nav-arrow" data-key="right" aria-label="오른쪽">▶</button>
+              </div>
+
+              <!-- ZONE 2: Sky-Blue Bottom-Left (Rec, Play, Big Tum, <, >, =) -->
+              <div class="kbd-zone zone-tools">
+                <button type="button" id="keyRec" class="hw-key key-rec-play" data-key="rec" aria-label="목소리 녹음">
+                  <span class="key-rec-dot"></span><span>Rec</span>
+                </button>
+                <button type="button" id="keyPlay" class="hw-key key-rec-play" data-key="play" aria-label="녹음 재생">
+                  <span>▶</span><span>Play</span>
+                </button>
+                <button type="button" id="keyBigTum" class="hw-key key-bigtum" data-key="bigtum" aria-label="빅텀 숫자 퀴즈"></button>
+                <button type="button" id="keyLt" class="hw-key key-blockzee" data-key="<" aria-label="작다 블록지"></button>
+                <button type="button" id="keyGt" class="hw-key key-blockzee" data-key=">" aria-label="크다 블록지"></button>
+                <button type="button" id="keyEqCmp" class="hw-key key-blockzee" data-key="cmp=" aria-label="같다 블록지"></button>
+              </div>
+
+              <!-- ZONE 3: Lime-Green Center (1-9 Numberblocks Faces, # Talk, 0 Zero, * Music) -->
+              <div class="kbd-zone zone-numbers">
+                <button type="button" class="hw-key key-num" data-key="1" aria-label="숫자 1"></button>
+                <button type="button" class="hw-key key-num" data-key="2" aria-label="숫자 2"></button>
+                <button type="button" class="hw-key key-num" data-key="3" aria-label="숫자 3"></button>
+                <button type="button" class="hw-key key-num" data-key="4" aria-label="숫자 4"></button>
+                <button type="button" class="hw-key key-num" data-key="5" aria-label="숫자 5"></button>
+                <button type="button" class="hw-key key-num" data-key="6" aria-label="숫자 6"></button>
+                <button type="button" class="hw-key key-num" data-key="7" aria-label="숫자 7"></button>
+                <button type="button" class="hw-key key-num" data-key="8" aria-label="숫자 8"></button>
+                <button type="button" class="hw-key key-num" data-key="9" aria-label="숫자 9"></button>
+                <button type="button" class="hw-key key-talk" data-key="talk" aria-label="대화 모드">
+                  <span class="key-num-tiny">#</span>
+                  <span class="talk-pill">Talk</span>
+                </button>
+                <button type="button" class="hw-key key-num" data-key="0" aria-label="숫자 0"></button>
+                <button type="button" class="hw-key key-music" data-key="music" aria-label="노래 및 리듬 모드">
+                  <span class="key-num-tiny">*</span>
+                  <span>🎵</span>
+                </button>
+              </div>
+
+              <!-- ZONE 4: Pink Right Column (+, -, x, = Enter) -->
+              <div class="kbd-zone zone-ops">
+                <button type="button" class="hw-key key-op" data-key="+" aria-label="더하기">+</button>
+                <button type="button" class="hw-key key-op" data-key="-" aria-label="빼기">−</button>
+                <button type="button" class="hw-key key-op" data-key="×" aria-label="곱하기">×</button>
+                <button type="button" class="hw-key key-op key-enter" data-key="enter" aria-label="정답 확인 엔터">=<small>Enter</small></button>
+              </div>
+            </div>
+
+            <!-- Royal Blue Bottom Chin Strip inside Keyboard Recess -->
+            <div id="kbdChinLogo" class="keyboard-blue-chin"></div>
+          </div>
+
+          <!-- Front Lip: Game Card Slot + Glowing LED + Mic Pinhole -->
+          <div class="laptop-front-lip">
+            <div id="cardSlotHousing" class="card-slot-housing" title="게임 카드 슬롯 (클릭하여 카드 빼기)">
+              <span id="slotLed" class="slot-led"></span>
+              <span class="slot-slit"></span>
+              <span id="slotLabel" class="slot-label">카드 슬롯</span>
+            </div>
+            <div class="mic-hole">
+              <span class="mic-slit"></span>
+              <span>MIC</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Companion Desk Tray: 4 Physical Blue Game Cards + Extra Controls -->
+      <aside class="companion-tray" aria-label="게임 카드와 학습 컨트롤">
+        <div class="tray-card">
+          <h2 class="tray-title">
+            <span id="cardsTrayHeading">🎴 넘버블록스 게임 카드 4종</span>
+            <button type="button" id="ejectCardBtn" class="quick-pill" style="padding:2px 8px;font-size:10px;">홈으로</button>
+          </h2>
+          <div class="game-cards-grid">
+            <button type="button" class="nb-game-card" data-card="tetris">
+              <div class="card-mini-char" data-card-char="1"></div>
+              <div class="card-meta">
+                <span class="card-num-tag">CARD 1</span>
+                <span class="card-name" data-i18n="cardTetris">블록 맞추기 게임</span>
+                <span class="card-sub" data-i18n="cardTetrisSub">가로형 LED 테트리스</span>
+              </div>
+            </button>
+            <button type="button" class="nb-game-card" data-card="add">
+              <div class="card-mini-char" data-card-char="2"></div>
+              <div class="card-meta">
+                <span class="card-num-tag">CARD 2</span>
+                <span class="card-name" data-i18n="cardAdd">더하기 게임 (+)</span>
+                <span class="card-sub" data-i18n="cardAddSub">블록 합체 연산 퀴즈</span>
+              </div>
+            </button>
+            <button type="button" class="nb-game-card" data-card="sub">
+              <div class="card-mini-char" data-card-char="4"></div>
+              <div class="card-meta">
+                <span class="card-num-tag">CARD 3</span>
+                <span class="card-name" data-i18n="cardSub">빼기 게임 (−)</span>
+                <span class="card-sub" data-i18n="cardSubSub">블록 분리 연산 퀴즈</span>
+              </div>
+            </button>
+            <button type="button" class="nb-game-card" data-card="mul">
+              <div class="card-mini-char" data-card-char="3"></div>
+              <div class="card-meta">
+                <span class="card-num-tag">CARD 4</span>
+                <span class="card-name" data-i18n="cardMul">곱하기 · 구구단 (×)</span>
+                <span class="card-sub" data-i18n="cardMulSub">1~9단 배열 &amp; 낭독</span>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <div class="tray-card">
+          <h2 class="tray-title" id="miniTrayHeading">🕹️ 놀이 &amp; 학습 바로가기</h2>
+          <div class="quick-pills">
+            <button type="button" class="quick-pill" data-quick="ten">🚀 10 만나기</button>
+            <button type="button" class="quick-pill" data-quick="merge">🧩 블록 합체</button>
+            <button type="button" class="quick-pill" data-quick="blockzee">🐊 크기 비교</button>
+            <button type="button" class="quick-pill" data-quick="silhouette">🔍 숨은 블록</button>
+            <button type="button" class="quick-pill" data-quick="piano">🎹 리듬 피아노</button>
+            <button type="button" class="quick-pill" data-quick="bigtum">👾 빅텀 퀴즈</button>
+          </div>
+
+          <!-- Context Controls (Difficulty / Times Dan / Voice Pitch) -->
+          <div id="contextSubPanel" class="sub-panel-row">
+            <div class="quick-pills" id="difficultyGroup">
+              <button type="button" class="quick-pill active" data-diff="easy">쉬움</button>
+              <button type="button" class="quick-pill" data-diff="normal">보통</button>
+              <button type="button" class="quick-pill" data-diff="hard">도전</button>
+            </div>
+            <button type="button" id="voicePitchBtn" class="quick-pill" title="녹음 재생 목소리 변조">🎤 일반 목소리</button>
+          </div>
+          <div id="timesDanPanel" class="sub-panel-row" style="display:none">
+            <div class="quick-pills" id="danButtons"></div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- White Laptop Lid Sticker Studio Modal -->
+  <div id="stickerBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="노트북 뚜껑 스티커 꾸미기">
+    <div class="sticker-modal">
+      <div class="modal-header">
+        <h2 id="stickerModalTitle">✨ 나만의 노트북 뚜껑 스티커 꾸미기</h2>
+        <button type="button" id="closeStickerBtn" class="util-btn">✕ 닫기</button>
+      </div>
+      <div id="closedLidCanvas" class="closed-lid-canvas" title="뚜껑 위를 터치해 스티커를 붙여보세요!">
+        <div id="closedLidLogo" class="closed-lid-logo"></div>
+        <div id="placedStickersLayer"></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span id="stickerHint" style="font-size:12px;font-weight:800;color:#475569;">스티커를 고르고 흰색 뚜껑을 터치하세요! (붙인 스티커를 누르면 떼어져요)</span>
+        <button type="button" id="clearStickersBtn" class="quick-pill">🧹 모두 떼기</button>
+      </div>
+      <div id="stickerPalette" class="sticker-palette"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="./js/characters.js"></script>
+  <script src="./js/led-matrix.js"></script>
+  <script src="./js/audio.js"></script>
+  <script src="./js/games.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
