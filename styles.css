@@ -120,6 +120,8 @@ input, textarea, select {
   font-size: 13px;
   font-weight: 900;
   color: #a16207;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .lang-switch {
@@ -130,6 +132,7 @@ input, textarea, select {
   border-radius: 999px;
   padding: 2px;
   gap: 2px;
+  flex-shrink: 0;
 }
 
 .lang-btn {
@@ -142,6 +145,7 @@ input, textarea, select {
   border-radius: 999px;
   cursor: pointer;
   color: #475569;
+  white-space: nowrap;
   transition: all 0.14s ease;
 }
 
@@ -164,6 +168,8 @@ input, textarea, select {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
   box-shadow: 0 2px 0 #cbd5e1;
   transition: transform 0.08s ease, box-shadow 0.08s ease;
 }
@@ -435,7 +441,32 @@ input, textarea, select {
   justify-content: center;
   gap: 8px;
   padding: 2px 0;
+  overflow: hidden;
   pointer-events: auto;
+}
+
+.piano-stage-wrap {
+  height: 100%;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 0;
+}
+
+.piano-stage-wrap .stage-char-slot {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  max-height: 124px;
+}
+
+.piano-stage-wrap .nb-char-svg {
+  height: 100%;
+  max-height: 118px;
+  width: auto;
 }
 
 .stage-char-slot {
@@ -1320,9 +1351,32 @@ input, textarea, select {
 
 /* Mobile Portrait Tight Fit */
 @media (max-width: 480px) {
+  .top-bar { padding: 5px 8px; gap: 4px; }
+  .top-brand-logo { height: 24px; }
+  .top-brand-logo .nb-logo-svg { width: 72px; height: 24px; }
   .top-brand-title { display: none; }
+  .top-controls { gap: 4px; }
+  .stat-pill { padding: 3px 7px; font-size: 12px; }
+  .lang-btn { padding: 3px 6px; font-size: 10.5px; }
+  .util-btn { padding: 4px 7px; font-size: 11px; gap: 3px; }
   .hw-key { min-height: 40px; }
   .key-face-svg { height: 22px; }
-  .screen-viewport { min-height: 148px; }
+  .screen-viewport { min-height: 162px; }
+  .stage-overlay { padding: 5px 8px 6px; }
+  .minigame-grid { gap: 4px; max-width: 100%; }
+  .minigame-choice {
+    font-size: 10px;
+    padding: 4px 6px;
+    border-radius: 9px;
+    gap: 4px;
+    line-height: 1.1;
+  }
+  .minigame-choice span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .piano-stage-wrap .stage-char-slot { max-height: 82px; }
+  .piano-stage-wrap .nb-char-svg { max-height: 78px; }
   .slot-slit { width: 58px; }
 }

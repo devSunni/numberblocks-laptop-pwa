@@ -112,31 +112,18 @@
    */
   function buildEquationGrid(a, op, b) {
     const grid = createEmptyGrid();
-    const colA = NUMBER_COLORS[a % 10] || '#FACC15';
-    const colB = NUMBER_COLORS[b % 10] || '#38BDF8';
+    const isQ = String(b) === '?';
+    const colA = NUMBER_COLORS[Number(a) % 10] || '#FACC15';
+    const colB = isQ ? '#FACC15' : (NUMBER_COLORS[Number(b) % 10] || '#38BDF8');
     const opKey = op === '×' || op === '*' ? 'x' : (op === '−' ? '-' : op);
     const sa = String(a);
     const sb = String(b);
     if (sa.length === 1 && sb.length === 1) {
       stampGlyph(grid, sa, 0, colA);
-      stampGlyph(grid, opKey, 3, '#FFFFFF');
-      // Shift op slightly right to center between 0..2 and 7..9
-      const centered = createEmptyGrid();
-      stampGlyph(centered, sa, 0, colA);
-      // 3x5 op placed at col 3..5 (gap at 3? let's put op at col 4 if 3-wide -> 4,5,6? Wait: 0,1,2 | gap 3? Actually in TVC 3+5: 3 is cols 0..2, + is cols 4..6, 5 is cols 7..9! Let's check!)
-      // Yes! 0,1,2 = '3', col 3 = blank, cols 4,5,6 = '+',? wait 0..2 (3) + 4..6 (3) + 7..9 (3) = 10 cols!
-      stampGlyph(centered, opKey, 3, '#FFFFFF');
-      // Better: let's center symmetrically: a at 0..2, op at 3.5 -> 3..5? Wait: 0,1,2 (a), 3 (gap), 4,5,6 (op), 7,8,9 (b) leaves no gap between op & b.
-      // Let's use 0,1,2 for a, 3.5 -> put 1-col gap if op fits, or put a at 0..2, op at 4..6? Look at TVC crop_front_full.png!
-      // In crop_front_full.png: '3' is 3 cols wide, '+' is 3 cols wide with 1 gap on left and 1 gap on right -> wait: 3 + 1 + 3 + 1 + 3 = 11 cols, OR 3 + 3 + 3 = 9 cols with small margin!
-      // With 10 cols: a at 0..2, op at 4..6 (with col 3 gap), b at 7..9 — wait, let's check op at 3..5 with b at 7..9! Actually '+' only lights col 4 on rows 1&3 and cols 3,4,5 on row 2!
-      const res = createEmptyGrid();
-      stampGlyph(res, sa, 0, colA);
-      stampGlyph(res, opKey, 3, '#F8FAFC');
-      stampGlyph(res, sb, 7, colB);
-      return res;
+      stampGlyph(grid, opKey, 3, '#F8FAFC');
+      stampGlyph(grid, sb, 7, colB);
+      return grid;
     }
-    // 2-digit fallback: show result or compact
     stampGlyph(grid, sa[sa.length - 1], 0, colA);
     stampGlyph(grid, opKey, 3, '#F8FAFC');
     stampGlyph(grid, sb[sb.length - 1], 7, colB);

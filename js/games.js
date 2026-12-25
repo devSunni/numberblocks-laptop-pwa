@@ -36,10 +36,10 @@
   ];
 
   const DEFAULT_LID_STICKERS = [
-    { id: 'nb-1', x: 24, y: 54 },
-    { id: 'star-gold', x: 47, y: 26 },
-    { id: 'nb-7', x: 70, y: 42 },
-    { id: 'nb-5', x: 64, y: 68 }
+    { id: 'nb-1', x: 24, y: 44 },
+    { id: 'star-gold', x: 48, y: 24 },
+    { id: 'nb-7', x: 74, y: 38 },
+    { id: 'nb-5', x: 78, y: 62 }
   ];
 
   function defaultProgress() {

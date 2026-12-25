@@ -43,8 +43,10 @@
     talkNum: 1,
     // Game Menu selector
     gameMenuIdx: 0,
-    // Counting animation timer
+    // Counting / demo / next-quiz timers
     countTimer: null,
+    nextQuizTimer: null,
+    bootWelcomeActive: false,
     // Sticker Studio
     selectedStickerId: 'nb-1',
     // Deferred PWA install prompt
@@ -121,6 +123,20 @@
     return progress.lang === 'en' ? en : ko;
   }
 
+  // Korean Sino-Korean number final consonant (batchim) helper:
+  // 0(영), 1(일), 3(삼), 6(육), 7(칠), 8(팔), 10(십) have batchim; 2(이), 4(사), 5(오), 9(구) do not.
+  function hasKoBatchim(num) {
+    const n = Math.abs(Math.round(Number(num) || 0));
+    const last = n % 10;
+    return [0, 1, 3, 6, 7, 8].includes(last);
+  }
+
+  function koP(num, withB, withoutB) {
+    return `${num}${hasKoBatchim(num) ? withB : withoutB}`;
+  }
+
+  const KO_SINO = ['', '일', '이', '삼', '사', '오', '육', '칠', '팔', '구'];
+
   function persist() {
     G.saveProgress(progress);
     el.starCount.textContent = String(progress.stars);
@@ -156,7 +172,12 @@
     }
     if (state.countTimer) {
       clearInterval(state.countTimer);
+      clearTimeout(state.countTimer);
       state.countTimer = null;
+    }
+    if (state.nextQuizTimer) {
+      clearTimeout(state.nextQuizTimer);
+      state.nextQuizTimer = null;
     }
     A.stopMusic();
   }
@@ -252,11 +273,64 @@
     el.timesDanPanel.style.display = state.mode === 'mul' ? 'flex' : 'none';
   }
 
+  function updateViewToggleLabel() {
+    el.viewToggleBtn.textContent = state.viewMode === 'led'
+      ? 'LED'
+      : (state.viewMode === 'char' ? t('캐릭터', 'Char') : t('LED+캐릭터', 'LED+Char'));
+  }
+
+  function refreshActiveScreenLanguage() {
+    if (state.mode === 'home') {
+      if (state.calcOp !== null || state.calcResult !== null) {
+        renderCalculatorStage();
+      } else if (state.bootWelcomeActive) {
+        el.modeBadge.textContent = t('🔢 숫자 놀이 · 계산기', '🔢 Numbers & Calc');
+        el.stageCaption.textContent = t(
+          '안녕! 만나서 반가워! 숫자나 게임 카드를 눌러봐!',
+          'Hello! Nice to meet you! Tap any number or Game Card!'
+        );
+      } else {
+        const meta = C.CHARACTER_DATA[state.currentNum] || C.CHARACTER_DATA[1];
+        el.modeBadge.textContent = `🔢 ${state.currentNum} · ${t(meta.nameKo, meta.nameEn)}`;
+        el.stageCaption.textContent = t(meta.chantKo, meta.chantEn);
+      }
+    } else if (state.mode === 'tetris' && state.tetris) {
+      el.modeBadge.textContent = t('🧱 블록 맞추기 (가로 테트리스)', '🧱 Block Match (Tetris)');
+      renderTetrisFrame();
+    } else if ((state.mode === 'add' || state.mode === 'sub' || state.mode === 'mul') && state.quiz) {
+      renderMathQuizStage(false);
+    } else if (state.mode === 'bigtum' && state.quiz) {
+      renderBigTumStage(false);
+    } else if (state.mode === 'blockzee' && state.quiz) {
+      renderBlockzeeStage(false);
+    } else if (state.mode === 'merge' && state.quiz) {
+      renderMergeStage(false);
+    } else if (state.mode === 'silhouette' && state.quiz) {
+      renderSilhouetteStage(false);
+    } else if (state.mode === 'piano') {
+      el.modeBadge.textContent = state.pianoFollow
+        ? t('🎹 리듬 피아노 · 따라 치기', '🎹 Rhythm Piano · Follow Me')
+        : t('🎹 넘버블록 리듬 피아노', '🎹 Numberblock Rhythm Piano');
+      const fBtn = $('toggleFollowBtn');
+      if (fBtn) {
+        fBtn.textContent = state.pianoFollow
+          ? t('🎵 자유 연주로 바꾸기', '🎵 Switch to Free Play')
+          : t('⭐ 따라 치기 도전!', '⭐ Start Follow-Me!');
+      }
+      el.stageCaption.textContent = state.pianoFollow
+        ? t('반짝이는 순서대로 숫자 건반을 따라 눌러봐!', 'Watch the glowing numbers and play them back!')
+        : t('숫자 키 1~9, 0을 눌러 신나게 연주해봐!', 'Tap keys 1–9 and 0 to play music!');
+    } else if (state.mode === 'gamemenu') {
+      renderGameMenu();
+    }
+  }
+
   function updateLanguageUI() {
     el.langKoBtn.classList.toggle('active', progress.lang === 'ko');
     el.langEnBtn.classList.toggle('active', progress.lang === 'en');
     el.topTitle.textContent = t('스마트 미니 노트북', 'Smart Mini Laptop');
     el.stickerBtnLabel.textContent = t('스티커', 'Stickers');
+    el.installBtn.textContent = t('📲 설치', '📲 Install');
     el.cardsTrayHeading.textContent = t('🎴 넘버블록스 게임 카드 4종', '🎴 4 Numberblocks Game Cards');
     el.miniTrayHeading.textContent = t('🕹️ 놀이 & 학습 바로가기', '🕹️ Mini-Games & Quick Modes');
     el.ejectCardBtn.textContent = t('홈으로', 'Home');
@@ -271,6 +345,7 @@
       ? t('🐿️ 캐릭터 변조', '🐿️ Cute Voice')
       : t('🎤 일반 목소리', '🎤 Normal Voice');
     el.muteBtn.textContent = progress.muted ? '🔇' : '🔊';
+    updateViewToggleLabel();
 
     const i18nMap = {
       cardTetris: ['블록 맞추기 게임', 'Block Match Game'],
@@ -286,7 +361,39 @@
       const pair = i18nMap[node.dataset.i18n];
       if (pair) node.textContent = t(pair[0], pair[1]);
     });
+
+    const quickMap = {
+      ten: ['🚀 10 만나기', '🚀 Meet 10'],
+      merge: ['🧩 블록 합체', '🧩 Make Sum'],
+      blockzee: ['🐊 크기 비교', '🐊 Compare'],
+      silhouette: ['🔍 숨은 블록', '🔍 Shadow'],
+      piano: ['🎹 리듬 피아노', '🎹 Piano'],
+      bigtum: ['👾 빅텀 퀴즈', '👾 Big Tum']
+    };
+    document.querySelectorAll('[data-quick]').forEach((btn) => {
+      const pair = quickMap[btn.dataset.quick];
+      if (pair) btn.textContent = t(pair[0], pair[1]);
+    });
+
+    const diffMap = {
+      easy: ['쉬움', 'Easy'],
+      normal: ['보통', 'Normal'],
+      hard: ['도전', 'Hard']
+    };
+    document.querySelectorAll('[data-diff]').forEach((btn) => {
+      const pair = diffMap[btn.dataset.diff];
+      if (pair) btn.textContent = t(pair[0], pair[1]);
+    });
+
+    el.danButtons.querySelectorAll('[data-dan]').forEach((btn) => {
+      const d = Number(btn.dataset.dan);
+      btn.textContent = t(`${d}단`, `×${d}`);
+    });
+    const chantBtn = $('rhythmChantBtn');
+    if (chantBtn) chantBtn.textContent = t('🎵 리듬 낭독', '🎵 Rhythm Chant');
+
     updateCardVisuals();
+    refreshActiveScreenLanguage();
   }
 
   // ---- MODE 1: HOME / NUMBER PLAY (1~10) & CALCULATOR ----
@@ -305,6 +412,7 @@
     applyViewportFocus('split-focus');
 
     if (bootWelcome) {
+      state.bootWelcomeActive = true;
       setLedGrid(LED.buildRainbowBootGrid(0));
       el.stageCenter.innerHTML =
         `<div class="stage-char-slot">${C.renderCharacterSVG(1, { mood: 'excited', anim: 'pop' })}</div>` +
@@ -315,12 +423,14 @@
         'Hello! Nice to meet you! Tap any number or Game Card!'
       );
     } else {
+      state.bootWelcomeActive = false;
       showNumberCharacter(state.currentNum, false);
     }
   }
 
   function showNumberCharacter(n, speakIntro) {
     clearTimers();
+    state.bootWelcomeActive = false;
     state.currentNum = n;
     const meta = C.CHARACTER_DATA[n] || C.CHARACTER_DATA[1];
     el.modeBadge.textContent = `🔢 ${n} · ${t(meta.nameKo, meta.nameEn)}`;
@@ -352,7 +462,7 @@
     if (speakIntro) {
       const say = progress.lang === 'en'
         ? `I am ${meta.nameEn}! ${n}!`
-        : `나는 ${n}이야! ${meta.chantKo}`;
+        : `나는 ${koP(n, '이야', '야')}! ${meta.chantKo}`;
       A.speak(say, { userTriggered: true, onToast: showToast });
     }
   }
@@ -386,7 +496,7 @@
         `</div>`;
       el.stageCaption.textContent = t(`${a} ${op} ${b} = ? (Enter를 눌러봐!)`, `${a} ${op} ${b} = ? (Press Enter!)`);
     } else if (op) {
-      setLedGrid(LED.buildEquationGrid(a, op, 0));
+      setLedGrid(LED.buildEquationGrid(a, op, '?'));
       el.stageCenter.innerHTML =
         `<div class="stage-expr-row">` +
         `<div class="stage-char-slot">${C.renderCharacterSVG(a, { mood: 'happy' })}</div>` +
@@ -469,8 +579,8 @@
 
     const q = state.quiz;
     const msg = kind === 'add'
-      ? t(`더하기 게임! 나는 ${q.a}야! 더하기 ${q.b}는 몇 개일까?`, `Addition Game! ${q.a} plus ${q.b} equals what?`)
-      : t(`빼기 게임! 나는 ${q.a}이야! 빼기 ${q.b}은 몇 개일까?`, `Subtraction Game! ${q.a} minus ${q.b} equals what?`);
+      ? t(`더하기 게임! ${q.a} 더하기 ${koP(q.b, '은', '는')} 몇 개일까?`, `Addition Game! ${q.a} plus ${q.b} equals what?`)
+      : t(`빼기 게임! ${q.a} 빼기 ${koP(q.b, '은', '는')} 몇 개일까?`, `Subtraction Game! ${q.a} minus ${q.b} equals what?`);
     A.speak(msg, { userTriggered: true, onToast: showToast });
   }
 
@@ -535,7 +645,7 @@
 
     const q = state.quiz;
     A.speak(
-      t(`곱하기 게임! ${q.a} 곱하기 ${q.b}는 얼마일까?`, `Multiplication! ${q.a} times ${q.b} equals what?`),
+      t(`곱하기 게임! ${q.a} 곱하기 ${koP(q.b, '은', '는')} 얼마일까?`, `Multiplication! ${q.a} times ${q.b} equals what?`),
       { userTriggered: true, onToast: showToast }
     );
   }
@@ -558,7 +668,8 @@
         `</div>`;
       el.stageCaption.textContent = `🎵 ${dan} × ${step} = ${ans}`;
       A.playPianoNote(step);
-      A.speak(t(`${dan} ${step === 1 ? '일은' : step + '은'} ${ans}`, `${dan} times ${step} is ${ans}`));
+      const stepKo = `${KO_SINO[step] || step}${hasKoBatchim(step) ? '은' : '는'}`;
+      A.speak(t(`${KO_SINO[dan] || dan} ${stepKo} ${ans}`, `${dan} times ${step} is ${ans}`));
       step++;
       if (step > 9) {
         clearInterval(state.countTimer);
@@ -625,12 +736,12 @@
     const q = state.quiz;
     if (q.subType === 'sign') {
       A.speak(
-        t(`안녕 나는 블록지! ${q.a}와 ${q.b} 중 어느 쪽이 더 클까? 부등호 버튼을 눌러줘!`,
+        t(`안녕 나는 블록지! ${koP(q.a, '과', '와')} ${q.b} 중 어느 쪽이 더 클까? 부등호 버튼을 눌러줘!`,
           `Hi I'm Blockzee! Compare ${q.a} and ${q.b}! Press less, greater, or equal!`),
         { userTriggered: true, onToast: showToast }
       );
     } else {
-      const condKo = q.op === '<' ? `${q.target}보다 작은 숫자` : (q.op === '>' ? `${q.target}보다 큰 숫자` : `${q.target}와 같은 숫자`);
+      const condKo = q.op === '<' ? `${q.target}보다 작은 숫자` : (q.op === '>' ? `${q.target}보다 큰 숫자` : `${koP(q.target, '과', '와')} 같은 숫자`);
       const condEn = q.op === '<' ? `a number less than ${q.target}` : (q.op === '>' ? `a number greater than ${q.target}` : `the number equal to ${q.target}`);
       A.speak(
         t(`안녕 나는 블록지! ${condKo}는 무엇일까?`, `Hi I'm Blockzee! Find ${condEn}!`),
@@ -657,7 +768,7 @@
         ? t(`딩동댕! ${q.a} ${q.answer} ${q.b}! 블록지가 큰 수를 좋아해! ⭐`, `Yay! ${q.a} ${q.answer} ${q.b}! Blockzee loves bigger numbers! ⭐`)
         : t('파란 존의 < , > , = 블록지 버튼을 눌러 비교해봐!', 'Press < , > , or = Blockzee key to compare!');
     } else {
-      const condKo = q.op === '<' ? `${q.target}보다 작은 수` : (q.op === '>' ? `${q.target}보다 큰 수` : `${q.target}와 같은 수`);
+      const condKo = q.op === '<' ? `${q.target}보다 작은 수` : (q.op === '>' ? `${q.target}보다 큰 수` : `${koP(q.target, '과', '와')} 같은 수`);
       const condEn = q.op === '<' ? `Less than ${q.target}` : (q.op === '>' ? `Greater than ${q.target}` : `Equal to ${q.target}`);
       el.stageCenter.innerHTML =
         `<div class="stage-expr-row">` +
@@ -684,7 +795,7 @@
     renderMergeStage(false);
     const q = state.quiz;
     A.speak(
-      t(`블록 합체! ${q.first}에 어떤 친구를 더하면 ${q.target}이 될까?`, `Block Merge! What plus ${q.first} makes ${q.target}?`),
+      t(`블록 합체! ${q.first}에 어떤 친구를 더하면 ${koP(q.target, '이', '가')} 될까?`, `Block Merge! What plus ${q.first} makes ${q.target}?`),
       { userTriggered: true, onToast: showToast }
     );
   }
@@ -699,7 +810,7 @@
         `<div class="stage-char-slot">${C.renderCharacterSVG(q.target, { mood: 'excited', anim: q.target === 10 ? 'rocket' : 'pop' })}</div>`;
       el.stageCaption.textContent = t(`합체 성공! ${q.first} + ${q.answer} = ${q.target}! ⭐`, `Merged! ${q.first} + ${q.answer} = ${q.target}! ⭐`);
     } else {
-      setLedGrid(LED.buildEquationGrid(q.first, '+', 0));
+      setLedGrid(LED.buildEquationGrid(q.first, '+', '?'));
       el.stageCenter.innerHTML =
         `<div class="stage-expr-row">` +
         `<div class="stage-char-slot">${C.renderCharacterSVG(q.first, { mood: 'happy' })}</div>` +
@@ -746,6 +857,16 @@
       : t('그림자 속 블록 개수를 세어 숫자를 누르고 = Enter!', 'Count the blocks in the shadow and press = Enter!');
   }
 
+  function renderPianoStage(charNum, anim, mood) {
+    el.stageCenter.innerHTML =
+      `<div class="piano-stage-wrap">` +
+      `<div class="stage-char-slot">${C.renderCharacterSVG(charNum, { mood: mood || 'happy', anim: anim || '' })}</div>` +
+      `<button type="button" id="toggleFollowBtn" class="minigame-choice" style="padding:3px 10px;font-size:11px;">` +
+      `${state.pianoFollow ? t('🎵 자유 연주로 바꾸기', '🎵 Switch to Free Play') : t('⭐ 따라 치기 도전!', '⭐ Start Follow-Me!')}` +
+      `</button></div>`;
+    $('toggleFollowBtn')?.addEventListener('click', () => startPianoMode(!state.pianoFollow));
+  }
+
   // ---- MINI-GAME: RHYTHM PIANO & FOLLOW-ME ----
   function startPianoMode(followMe) {
     clearTimers();
@@ -762,13 +883,7 @@
     applyViewportFocus('split-focus');
     setLedGrid(LED.buildStaircaseGrid(5));
 
-    el.stageCenter.innerHTML =
-      `<div style="display:flex;flex-direction:column;align-items:center;gap:6px;">` +
-      `<div class="stage-char-slot" style="max-height:110px;">${C.renderCharacterSVG(5, { mood: 'happy', anim: 'bounce' })}</div>` +
-      `<button type="button" id="toggleFollowBtn" class="minigame-choice" style="padding:4px 10px;">` +
-      `${followMe ? t('🎵 자유 연주로 바꾸기', '🎵 Switch to Free Play') : t('⭐ 따라 치기 도전!', '⭐ Start Follow-Me!')}` +
-      `</button></div>`;
-    $('toggleFollowBtn')?.addEventListener('click', () => startPianoMode(!state.pianoFollow));
+    renderPianoStage(5, 'bounce', 'happy');
 
     el.stageCaption.textContent = followMe
       ? t('반짝이는 순서대로 숫자 건반을 따라 눌러봐!', 'Watch the glowing numbers and play them back!')
@@ -793,7 +908,7 @@
       A.playPianoNote(n);
       flashHardwareKey(String(n));
       setLedGrid(LED.buildNumberGrid(n));
-      el.stageCenter.innerHTML = `<div class="stage-char-slot">${C.renderCharacterSVG(n, { mood: 'excited', anim: 'pop' })}</div>`;
+      renderPianoStage(n, 'pop', 'excited');
       i++;
       state.countTimer = setTimeout(playNext, 560);
     };
@@ -968,7 +1083,7 @@
         renderMathQuizStage(true);
         A.speak(t(`정답은 ${q.answer}! 정말 잘했어!`, `Correct! The answer is ${q.answer}!`));
         state.inputBuffer = '';
-        setTimeout(() => {
+        state.nextQuizTimer = setTimeout(() => {
           if (state.mode === 'add' || state.mode === 'sub') startMathQuiz(state.mode);
           else if (state.mode === 'mul') {
             if (state.timesSequential) {
@@ -984,7 +1099,7 @@
         el.stageCaption.textContent = t(`아쉬워요! 다시 한번 생각해 볼까?`, `Almost! Try again!`);
         A.speak(t('아쉬워요! 다시 한번 해볼까?', 'Oops! Try again!'));
         state.inputBuffer = '';
-        setTimeout(() => {
+        state.nextQuizTimer = setTimeout(() => {
           if (state.mode === 'add' || state.mode === 'sub' || state.mode === 'mul') renderMathQuizStage(false);
         }, 900);
       }
@@ -999,15 +1114,20 @@
         addStars(1);
         renderBigTumStage(true);
         A.speak(t(`딩동댕! 정답은 ${q.answer}! 잘했어!`, `Correct! It is ${q.answer}!`));
-        setTimeout(() => { if (state.mode === 'bigtum') startBigTumQuiz(); }, 1600);
+        state.nextQuizTimer = setTimeout(() => { if (state.mode === 'bigtum') startBigTumQuiz(); }, 1600);
       } else {
         A.playOops();
         resetCombo();
         setLedGrid(LED.buildResultFeedbackGrid(false));
         el.stageCaption.textContent = t('다시 한번 빈칸을 맞춰봐!', 'Try guessing the missing number again!');
         state.inputBuffer = '';
-        setTimeout(() => { if (state.mode === 'bigtum') renderBigTumStage(false); }, 850);
+        state.nextQuizTimer = setTimeout(() => { if (state.mode === 'bigtum') renderBigTumStage(false); }, 850);
       }
+      return;
+    }
+
+    if (state.mode === 'blockzee' && state.quiz && state.quiz.subType === 'sign') {
+      showToast(t('파란색 <, >, = 블록지 버튼을 눌러주세요!', 'Press the blue <, >, or = Blockzee key!'));
       return;
     }
 
@@ -1019,7 +1139,7 @@
         addStars(1);
         renderBlockzeeStage(true, num);
         A.speak(t(`정답이야! 정말 잘했어!`, `Correct! Great job!`));
-        setTimeout(() => { if (state.mode === 'blockzee') startBlockzeeMode(); }, 1650);
+        state.nextQuizTimer = setTimeout(() => { if (state.mode === 'blockzee') startBlockzeeMode(); }, 1650);
       } else {
         A.playOops();
         resetCombo();
@@ -1027,7 +1147,7 @@
         el.stageCaption.textContent = t('그건 맞지 않아! 다른 숫자를 눌러봐!', 'Not quite! Try another number!');
         A.speak(t('아니, 그건 맞지 않아! 다시 해볼까?', 'Not quite! Try another number!'));
         state.inputBuffer = '';
-        setTimeout(() => { if (state.mode === 'blockzee') renderBlockzeeStage(false); }, 900);
+        state.nextQuizTimer = setTimeout(() => { if (state.mode === 'blockzee') renderBlockzeeStage(false); }, 900);
       }
       return;
     }
@@ -1038,14 +1158,14 @@
         A.playSuccess();
         addStars(1);
         renderMergeStage(true);
-        A.speak(t(`합체 성공! ${state.quiz.target}이 되었어!`, `Merged! You made ${state.quiz.target}!`));
-        setTimeout(() => { if (state.mode === 'merge') startMergeGame(); }, 1650);
+        A.speak(t(`합체 성공! ${koP(state.quiz.target, '이', '가')} 되었어!`, `Merged! You made ${state.quiz.target}!`));
+        state.nextQuizTimer = setTimeout(() => { if (state.mode === 'merge') startMergeGame(); }, 1650);
       } else {
         A.playOops();
         resetCombo();
         setLedGrid(LED.buildResultFeedbackGrid(false));
         state.inputBuffer = '';
-        setTimeout(() => { if (state.mode === 'merge') renderMergeStage(false); }, 850);
+        state.nextQuizTimer = setTimeout(() => { if (state.mode === 'merge') renderMergeStage(false); }, 850);
       }
       return;
     }
@@ -1056,14 +1176,14 @@
         A.playSuccess();
         addStars(1);
         renderSilhouetteStage(true);
-        A.speak(t(`찾았다! 나는 ${state.quiz.answer}이야!`, `Found me! I am ${state.quiz.answer}!`));
-        setTimeout(() => { if (state.mode === 'silhouette') startSilhouetteGame(); }, 1650);
+        A.speak(t(`찾았다! 나는 ${koP(state.quiz.answer, '이야', '야')}!`, `Found me! I am ${state.quiz.answer}!`));
+        state.nextQuizTimer = setTimeout(() => { if (state.mode === 'silhouette') startSilhouetteGame(); }, 1650);
       } else {
         A.playOops();
         resetCombo();
         setLedGrid(LED.buildResultFeedbackGrid(false));
         state.inputBuffer = '';
-        setTimeout(() => { if (state.mode === 'silhouette') renderSilhouetteStage(false); }, 850);
+        state.nextQuizTimer = setTimeout(() => { if (state.mode === 'silhouette') renderSilhouetteStage(false); }, 850);
       }
     }
   }
@@ -1095,13 +1215,13 @@
           addStars(1);
           renderBlockzeeStage(true);
           A.speak(t(`정답! ${state.quiz.a} ${sign} ${state.quiz.b}!`, `Correct! ${state.quiz.a} ${sign} ${state.quiz.b}!`));
-          setTimeout(() => { if (state.mode === 'blockzee') startBlockzeeMode(); }, 1650);
+          state.nextQuizTimer = setTimeout(() => { if (state.mode === 'blockzee') startBlockzeeMode(); }, 1650);
         } else {
           A.playOops();
           resetCombo();
           setLedGrid(LED.buildResultFeedbackGrid(false));
           el.stageCaption.textContent = t('다시 비교해 볼까?', 'Compare again!');
-          setTimeout(() => { if (state.mode === 'blockzee') renderBlockzeeStage(false); }, 850);
+          state.nextQuizTimer = setTimeout(() => { if (state.mode === 'blockzee') renderBlockzeeStage(false); }, 850);
         }
       } else {
         startBlockzeeMode('sign');
@@ -1220,12 +1340,7 @@
         A.playPianoNote(digit);
         setLedGrid(LED.buildNumberGrid(digit));
         const showN = digit === 0 ? 10 : digit;
-        el.stageCenter.innerHTML =
-          `<div style="display:flex;flex-direction:column;align-items:center;gap:4px;">` +
-          `<div class="stage-char-slot" style="max-height:110px;">${C.renderCharacterSVG(showN, { mood: 'excited', anim: 'pop' })}</div>` +
-          `<button type="button" id="toggleFollowBtn" class="minigame-choice" style="padding:3px 9px;">` +
-          `${state.pianoFollow ? t('🎵 자유 연주', '🎵 Free Play') : t('⭐ 따라 치기', '⭐ Follow-Me')}</button></div>`;
-        $('toggleFollowBtn')?.addEventListener('click', () => startPianoMode(!state.pianoFollow));
+        renderPianoStage(showN, 'pop', 'excited');
 
         if (state.pianoFollow) {
           if (digit === state.pianoSeq[state.pianoStep]) {
@@ -1234,7 +1349,7 @@
               A.playSuccess();
               addStars(1);
               el.stageCaption.textContent = t('완벽한 연주야! 다음 곡으로 도전! ⭐', 'Perfect melody! Next round! ⭐');
-              setTimeout(() => {
+              state.nextQuizTimer = setTimeout(() => {
                 if (state.mode === 'piano' && state.pianoFollow) {
                   state.pianoSeq = G.generatePianoSequence(Math.min(6, state.pianoSeq.length + 1));
                   playPianoDemoSequence();
@@ -1245,7 +1360,7 @@
             A.playOops();
             resetCombo();
             el.stageCaption.textContent = t('다시 들어보고 따라 쳐봐!', 'Listen again and copy the beat!');
-            setTimeout(() => {
+            state.nextQuizTimer = setTimeout(() => {
               if (state.mode === 'piano' && state.pianoFollow) playPianoDemoSequence();
             }, 900);
           }
@@ -1403,7 +1518,7 @@
     el.viewToggleBtn.addEventListener('click', () => {
       const order = ['both', 'led', 'char'];
       state.viewMode = order[(order.indexOf(state.viewMode) + 1) % order.length];
-      el.viewToggleBtn.textContent = state.viewMode === 'led' ? 'LED' : (state.viewMode === 'char' ? t('캐릭터', 'Char') : 'LED+캐릭터');
+      updateViewToggleLabel();
       applyViewportFocus('split-focus');
       A.playKeyClick(2);
     });

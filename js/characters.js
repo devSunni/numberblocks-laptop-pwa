@@ -236,9 +236,11 @@
     return `M ${pts.join(' L ')} Z`;
   }
 
-  function renderNumberling(n, cx, y, color, stroke) {
+  let gradUid = 0;
+
+  function renderNumberling(n, cx, y, color, stroke, rainbowGradId) {
     const isSeven = n === 7;
-    const fill = isSeven ? 'url(#nb-rainbow-grad)' : (n === 10 ? '#FFFFFF' : color);
+    const fill = isSeven ? `url(#${rainbowGradId || 'nb-rainbow-grad'})` : (n === 10 ? '#FFFFFF' : color);
     const st = n === 10 ? '#E52521' : (stroke || '#1E293B');
     return (
       `<g class="nb-numberling">` +
@@ -306,7 +308,7 @@
       4:  { cols: 2, rows: 2, size: 46, baseY: 182 },
       5:  { cols: 1, rows: 5, size: 28, baseY: 192 },
       6:  { cols: 2, rows: 3, size: 38, baseY: 186 },
-      7:  { cols: 1, rows: 7, size: 22, baseY: 196 },
+      7:  { cols: 1, rows: 7, size: 21, baseY: 198 },
       8:  { cols: 2, rows: 4, size: 32, baseY: 188 },
       9:  { cols: 3, rows: 3, size: 34, baseY: 184 },
       10: { cols: 2, rows: 5, size: 29, baseY: 190 }
@@ -432,6 +434,7 @@
     let faceSVG = '';
     const topCenterY = startY + L.size * 0.5;
 
+    const rainbowGradId = n === 7 ? `nb-rg-${++gradUid}` : '';
     if (n === 1) {
       // ONE: Iconic single big round eye + happy smile!
       faceSVG += `<circle cx="${cx}" cy="${startY + 26}" r="16" fill="#FFFFFF" stroke="#8C1210" stroke-width="3"/>`;
@@ -504,15 +507,15 @@
       faceSVG += mouthSVG(cx, startY + 46, mood, '#3B1E75', 1.0);
     } else if (n === 7) {
       // SEVEN: Rainbow hair tuft + lucky sparkles + cute face on top violet/indigo blocks!
-      faceSVG += `<path d="M ${cx - 8} ${startY + 2} Q ${cx - 2} ${startY - 14} ${cx + 10} ${startY - 6} Q ${cx + 4} ${startY - 1} ${cx + 8} ${startY + 2} Z" fill="url(#nb-rainbow-grad)" stroke="#6D28D9" stroke-width="1.5"/>`;
-      const ey = startY + 12;
+      faceSVG += `<path d="M ${cx - 8} ${startY + 2} Q ${cx - 2} ${startY - 11} ${cx + 9} ${startY - 5} Q ${cx + 4} ${startY - 1} ${cx + 8} ${startY + 2} Z" fill="url(#${rainbowGradId})" stroke="#6D28D9" stroke-width="1.5"/>`;
+      const ey = startY + 11.5;
       faceSVG += `<circle cx="${cx - 6.5}" cy="${ey}" r="5.2" fill="#FFFFFF" stroke="#4C1D95" stroke-width="1.8"/>`;
       faceSVG += `<circle cx="${cx + 6.5}" cy="${ey}" r="5.2" fill="#FFFFFF" stroke="#4C1D95" stroke-width="1.8"/>`;
       faceSVG += `<circle cx="${cx - 6}" cy="${ey}" r="2.6" fill="#1E1B18"/>`;
       faceSVG += `<circle cx="${cx + 6}" cy="${ey}" r="2.6" fill="#1E1B18"/>`;
       faceSVG += `<circle cx="${cx - 7}" cy="${ey - 1}" r="1" fill="#FFFFFF"/>`;
       faceSVG += `<circle cx="${cx + 5}" cy="${ey - 1}" r="1" fill="#FFFFFF"/>`;
-      faceSVG += mouthSVG(cx, startY + 30, mood, '#312E81', 0.8);
+      faceSVG += mouthSVG(cx, startY + 29, mood, '#312E81', 0.8);
       // Lucky gold sparkles around Seven
       faceSVG += `<path d="${starPath(startX - 18, startY + 14, 7, 3)}" fill="#FAD01E"/>`;
       faceSVG += `<path d="${starPath(startX + totalW + 18, startY + 30, 8, 3.5)}" fill="#FAD01E"/>`;
@@ -553,16 +556,19 @@
       faceSVG += mouthSVG(cx, startY + 44, mood, '#B91C1C', 0.95);
     }
 
-    const numlingY = Math.max(24, startY - (n === 3 ? 28 : 12));
-    const numling = showNumberling ? renderNumberling(n, cx, numlingY, meta.color, meta.border) : '';
+    const numlingY = Math.max(24, startY - (n === 3 ? 28 : (n === 7 ? 24 : 12)));
+    const numling = showNumberling ? renderNumberling(n, cx, numlingY, meta.color, meta.border, rainbowGradId) : '';
+    const defsSVG = n === 7
+      ? `<defs><linearGradient id="${rainbowGradId}" x1="0" y1="0" x2="1" y2="0">` +
+        `<stop offset="0%" stop-color="#E52521"/><stop offset="20%" stop-color="#F37021"/>` +
+        `<stop offset="40%" stop-color="#FAD01E"/><stop offset="60%" stop-color="#4CB944"/>` +
+        `<stop offset="80%" stop-color="#2EBCE8"/><stop offset="100%" stop-color="#9B51E0"/>` +
+        `</linearGradient></defs>`
+      : '';
 
     return (
       `<svg viewBox="0 0 ${vw} ${vh}" class="nb-char-svg${animClass}${extraCls}" role="img" aria-label="Numberblock ${n}">` +
-      `<defs><linearGradient id="nb-rainbow-grad" x1="0" y1="0" x2="1" y2="0">` +
-      `<stop offset="0%" stop-color="#E52521"/><stop offset="20%" stop-color="#F37021"/>` +
-      `<stop offset="40%" stop-color="#FAD01E"/><stop offset="60%" stop-color="#4CB944"/>` +
-      `<stop offset="80%" stop-color="#2EBCE8"/><stop offset="100%" stop-color="#9B51E0"/>` +
-      `</linearGradient></defs>` +
+      `${defsSVG}` +
       `${numling}` +
       `<g class="nb-body">${limbsSVG}${blocksSVG}${faceSVG}</g>` +
       `</svg>`
@@ -758,6 +764,7 @@
     }
     const meta = CHARACTER_DATA[n];
     if (!meta) return '';
+    const rainbowGradId = n === 7 ? `nb-rg-${++gradUid}` : '';
     if (n === 1) {
       return (
         `<svg viewBox="0 0 48 34" class="key-face-svg" aria-hidden="true">` +

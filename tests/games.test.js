@@ -40,6 +40,11 @@ test('10x5 LED matrix produces valid 5x10 grids for rainbow boot, equations, num
   const litCells = eq.flat().filter(Boolean).length;
   assert.ok(litCells >= 20, 'Equation 3 + 5 should light up LED glyphs');
 
+  const eqQ = LED.buildEquationGrid(6, '+', '?');
+  assert.equal(eqQ.length, 5);
+  assert.equal(eqQ[0].length, 10);
+  assert.equal(eqQ[0][7], '#FACC15', 'Question mark operand should render in golden LED color');
+
   const html = LED.renderGridHTML(LED.buildResultFeedbackGrid(true));
   const matches = html.match(/class="led-cell/g) || [];
   assert.equal(matches.length, 50, '10x5 LED matrix must render exactly 50 cells');
